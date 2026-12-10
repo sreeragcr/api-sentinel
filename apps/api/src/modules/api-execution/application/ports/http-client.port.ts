@@ -1,3 +1,6 @@
+
+import type { FormData } from 'undici';
+
 export type HttpRequestBody = string | FormData;
 
 export interface HttpRequest {

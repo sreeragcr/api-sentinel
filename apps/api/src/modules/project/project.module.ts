@@ -117,6 +117,9 @@ import { ProjectResolver } from './presentation/graphql/project.resolver.js';
                 ),
         },
     ],
-    exports: [CreateProjectUseCase],
+    exports: [
+        CreateProjectUseCase,
+        PROJECT_REPOSITORY,
+    ],
 })
 export class ProjectModule { }
