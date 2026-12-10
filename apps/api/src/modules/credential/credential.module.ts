@@ -24,6 +24,8 @@ import { GetCredentialByIdUseCase } from './application/use-cases/get-credential
 
 import { GetCredentialsByWorkspaceUseCase } from './application/use-cases/get-credentials-by-workspace.use-case.js';
 
+import { ResolveCredentialUseCase } from './application/use-cases/resolve-credential.use-case.js';
+
 import { UpdateCredentialUseCase } from './application/use-cases/update-credential.use-case.js';
 
 import { CredentialEncryptionService } from './infrastructure/encryption/credential-encryption.service.js';
@@ -106,6 +108,25 @@ import { CredentialResolver } from './presentation/graphql/credential.resolver.j
         ),
     },
 
+    {
+      provide: ResolveCredentialUseCase,
+      inject: [
+        CREDENTIAL_REPOSITORY,
+        CREDENTIAL_ENCRYPTION,
+        WORKSPACE_EXISTENCE_CHECKER,
+      ],
+      useFactory: (
+        credentialRepository: CredentialRepository,
+        encryption: CredentialEncryptionPort,
+        workspaceExistenceChecker: WorkspaceExistenceChecker,
+      ) =>
+        new ResolveCredentialUseCase(
+          credentialRepository,
+          encryption,
+          workspaceExistenceChecker,
+        ),
+    },
+
     // UPDATE CREDENTIAL USE CASE
     {
       provide: UpdateCredentialUseCase,
@@ -131,6 +152,7 @@ import { CredentialResolver } from './presentation/graphql/credential.resolver.j
     CreateCredentialUseCase,
     GetCredentialByIdUseCase,
     GetCredentialsByWorkspaceUseCase,
+    ResolveCredentialUseCase,
     UpdateCredentialUseCase,
     CREDENTIAL_ENCRYPTION,
   ],
