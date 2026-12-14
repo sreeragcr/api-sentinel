@@ -1,4 +1,3 @@
-
 generator client {
   provider = "prisma-client"
   output   = "../src/generated/prisma"
@@ -36,6 +35,29 @@ enum CredentialType {
   @@map("credential_type")
 }
 
+enum WorkspaceRole {
+  OWNER
+  ADMIN
+  MEMBER
+
+  @@map("workspace_role")
+}
+
+model User {
+  id           String  @id @default(uuid()) @db.Uuid
+  email        String  @unique @db.VarChar(255)
+  name         String  @db.VarChar(120)
+  passwordHash String  @map("password_hash") @db.VarChar(255)
+  isActive     Boolean @default(true) @map("is_active")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  memberships WorkspaceMembership[]
+
+  @@map("users")
+}
+
 model Workspace {
   id          String  @id @default(uuid()) @db.Uuid
   name        String  @db.VarChar(120)
@@ -47,8 +69,26 @@ model Workspace {
 
   projects    Project[]
   credentials Credential[]
+  memberships WorkspaceMembership[]
 
   @@map("workspaces")
+}
+
+model WorkspaceMembership {
+  workspaceId String        @map("workspace_id") @db.Uuid
+  userId      String        @map("user_id") @db.Uuid
+  role        WorkspaceRole
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Restrict)
+  user      User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+
+  @@id([workspaceId, userId])
+  @@index([userId])
+  @@index([workspaceId, role])
+  @@map("workspace_memberships")
 }
 
 model Project {
@@ -111,18 +151,18 @@ model ApiEnvironment {
 }
 
 model RestEndpoint {
-  id              String     @id @default(uuid()) @db.Uuid
-  apiDefinitionId String     @map("api_definition_id") @db.Uuid
+  id              String @id @default(uuid()) @db.Uuid
+  apiDefinitionId String @map("api_definition_id") @db.Uuid
 
-  name        String      @db.VarChar(120)
-  description String?     @db.VarChar(500)
+  name        String     @db.VarChar(120)
+  description String?    @db.VarChar(500)
   method      HttpMethod
-  path        String      @db.VarChar(500)
+  path        String     @db.VarChar(500)
 
   createdAt DateTime @default(now()) @map("created_at")
   updatedAt DateTime @updatedAt @map("updated_at")
 
-  apiDefinition        ApiDefinition               @relation(fields: [apiDefinitionId], references: [id], onDelete: Cascade)
+  apiDefinition        ApiDefinition             @relation(fields: [apiDefinitionId], references: [id], onDelete: Cascade)
   requestConfiguration RestRequestConfiguration?
 
   @@unique([apiDefinitionId, method, path])
