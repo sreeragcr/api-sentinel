@@ -11,11 +11,15 @@ import { WorkspaceSlugAlreadyExistsError } from '../../application/errors/worksp
 
 describe('PrismaWorkspaceRepository', () => {
   const create = vi.fn();
+  const membershipCreate = vi.fn();
+  const transaction = vi.fn();
 
   const prisma = {
     workspace: {
       create,
     },
+    workspaceMembership: { create: membershipCreate },
+    $transaction: transaction,
   } as unknown as PrismaService;
 
   let repository: PrismaWorkspaceRepository;
@@ -30,6 +34,8 @@ describe('PrismaWorkspaceRepository', () => {
 
   beforeEach(() => {
     create.mockReset();
+    membershipCreate.mockReset();
+    transaction.mockReset();
     repository = new PrismaWorkspaceRepository(prisma);
   });
 
@@ -104,6 +110,33 @@ describe('PrismaWorkspaceRepository', () => {
       await expect(
         repository.save(workspace),
       ).rejects.toBe(databaseError);
+    });
+  });
+
+  describe('createWithOwner()', () => {
+    it('creates workspace and OWNER membership on the transaction client', async () => {
+      const workspace = createWorkspace();
+      const record = { id: workspace.id, name: workspace.name, slug: workspace.slug, description: workspace.description, createdAt: workspace.createdAt, updatedAt: workspace.updatedAt };
+      const tx = { workspace: { create: vi.fn().mockResolvedValue(record) }, workspaceMembership: { create: vi.fn().mockResolvedValue({}) } };
+      transaction.mockImplementation(async (callback) => callback(tx));
+      await repository.createWithOwner(workspace, 'user-123');
+      expect(tx.workspace.create).toHaveBeenCalled();
+      expect(tx.workspaceMembership.create).toHaveBeenCalledWith({ data: { workspaceId: workspace.id, userId: 'user-123', role: 'OWNER' } });
+      expect(transaction).toHaveBeenCalledOnce();
+    });
+
+    it('propagates membership failure so the transaction rolls back', async () => {
+      const workspace = createWorkspace();
+      const error = new Error('membership failed');
+      const tx = { workspace: { create: vi.fn().mockResolvedValue({ id: workspace.id, name: workspace.name, slug: workspace.slug, description: null, createdAt: workspace.createdAt, updatedAt: workspace.updatedAt }) }, workspaceMembership: { create: vi.fn().mockRejectedValue(error) } };
+      transaction.mockImplementation(async (callback) => callback(tx));
+      await expect(repository.createWithOwner(workspace, 'user-123')).rejects.toBe(error);
+    });
+
+    it('maps duplicate slug errors from the transaction', async () => {
+      const workspace = createWorkspace();
+      transaction.mockRejectedValue({ code: 'P2002' });
+      await expect(repository.createWithOwner(workspace, 'user-123')).rejects.toBeInstanceOf(WorkspaceSlugAlreadyExistsError);
     });
   });
 });

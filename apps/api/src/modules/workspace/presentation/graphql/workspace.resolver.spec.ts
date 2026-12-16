@@ -42,9 +42,9 @@ describe('WorkspaceResolver', () => {
 
       execute.mockResolvedValue(workspace);
 
-      const result = await resolver.createWorkspace(input);
+      const result = await resolver.createWorkspace(input, { userId: 'owner-123' });
 
-      expect(execute).toHaveBeenCalledWith(input);
+      expect(execute).toHaveBeenCalledWith({ ...input, ownerUserId: 'owner-123' });
       expect(result).toBe(workspace);
     });
 
@@ -54,7 +54,7 @@ describe('WorkspaceResolver', () => {
       );
 
       await expect(
-        resolver.createWorkspace(input),
+        resolver.createWorkspace(input, { userId: 'owner-123' }),
       ).rejects.toMatchObject({
         message: 'A workspace with slug "api-sentinel" already exists',
         extensions: {
@@ -69,7 +69,7 @@ describe('WorkspaceResolver', () => {
       );
 
       await expect(
-        resolver.createWorkspace(input),
+        resolver.createWorkspace(input, { userId: 'owner-123' }),
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 
@@ -79,7 +79,7 @@ describe('WorkspaceResolver', () => {
       execute.mockRejectedValue(unexpectedError);
 
       await expect(
-        resolver.createWorkspace(input),
+        resolver.createWorkspace(input, { userId: 'owner-123' }),
       ).rejects.toBe(unexpectedError);
     });
   });

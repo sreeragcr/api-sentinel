@@ -8,4 +8,6 @@ export const WORKSPACE_REPOSITORY = Symbol(
 
 export interface WorkspaceRepository {
   save(workspace: Workspace): Promise<Workspace>;
+
+  createWithOwner(workspace: Workspace, ownerUserId: string): Promise<Workspace>;
 }

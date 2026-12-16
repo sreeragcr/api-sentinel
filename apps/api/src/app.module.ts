@@ -4,6 +4,7 @@ import { join } from 'node:path';
 
 import { ApolloDriver, type ApolloDriverConfig } from '@nestjs/apollo';
 import { GraphQLModule } from '@nestjs/graphql';
+import type { Request, Response } from 'express';
 
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
@@ -31,6 +32,7 @@ import { PrismaModule } from './shared/infrastructure/database/prisma.module.js'
     
     GraphQLModule.forRoot<ApolloDriverConfig>({
       driver: ApolloDriver,
+      context: ({ req, res }: { req: Request; res: Response }) => ({ req, res }),
       autoSchemaFile: join(process.cwd(), 'src/schema.gql'),
       sortSchema: true,
     }),
