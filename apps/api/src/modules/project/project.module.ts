@@ -2,6 +2,8 @@
 import { Module } from '@nestjs/common';
 
 import { PrismaModule } from '../../shared/infrastructure/database/prisma.module.js';
+import { WorkspaceAccessModule } from '../workspace-access/workspace-access.module.js';
+import { WorkspaceAccessChecker } from '../workspace-access/application/services/workspace-access-checker.service.js';
 
 import {
     PROJECT_REPOSITORY,
@@ -28,7 +30,7 @@ import { PrismaWorkspaceExistenceChecker } from './infrastructure/persistence/pr
 import { ProjectResolver } from './presentation/graphql/project.resolver.js';
 
 @Module({
-    imports: [PrismaModule],
+    imports: [PrismaModule, WorkspaceAccessModule],
     providers: [
         ProjectResolver,
 
@@ -45,60 +47,60 @@ import { ProjectResolver } from './presentation/graphql/project.resolver.js';
             provide: CreateProjectUseCase,
             inject: [
                 PROJECT_REPOSITORY,
-                WORKSPACE_EXISTENCE_CHECKER,
+                WORKSPACE_EXISTENCE_CHECKER, WorkspaceAccessChecker,
             ],
             useFactory: (
                 projectRepository: ProjectRepository,
                 workspaceExistenceChecker: WorkspaceExistenceChecker,
+                checker: WorkspaceAccessChecker,
             ) =>
                 new CreateProjectUseCase(
                     projectRepository,
                     workspaceExistenceChecker,
+                    checker,
                 ),
         },
         {
             provide: UpdateProjectUseCase,
-            inject: [PROJECT_REPOSITORY],
-            useFactory: (repository: ProjectRepository) =>
-                new UpdateProjectUseCase(repository),
+            inject: [PROJECT_REPOSITORY, WorkspaceAccessChecker],
+            useFactory: (repository: ProjectRepository, checker: WorkspaceAccessChecker) => new UpdateProjectUseCase(repository, checker),
         },
         {
             provide: DeleteProjectUseCase,
-            inject: [PROJECT_REPOSITORY],
-            useFactory: (repository: ProjectRepository) =>
-                new DeleteProjectUseCase(repository),
+            inject: [PROJECT_REPOSITORY, WorkspaceAccessChecker],
+            useFactory: (repository: ProjectRepository, checker: WorkspaceAccessChecker) => new DeleteProjectUseCase(repository, checker),
         },
         {
             provide: PermanentlyDeleteProjectUseCase,
-            inject: [PROJECT_REPOSITORY],
-            useFactory: (repository: ProjectRepository) =>
-                new PermanentlyDeleteProjectUseCase(repository),
+            inject: [PROJECT_REPOSITORY, WorkspaceAccessChecker],
+            useFactory: (repository: ProjectRepository, checker: WorkspaceAccessChecker) => new PermanentlyDeleteProjectUseCase(repository, checker),
         },
         {
             provide: RestoreProjectUseCase,
-            inject: [PROJECT_REPOSITORY],
-            useFactory: (repository: ProjectRepository) =>
-                new RestoreProjectUseCase(repository),
+            inject: [PROJECT_REPOSITORY, WorkspaceAccessChecker],
+            useFactory: (repository: ProjectRepository, checker: WorkspaceAccessChecker) => new RestoreProjectUseCase(repository, checker),
         },
         {
             provide: GetProjectByIdUseCase,
-            inject: [PROJECT_REPOSITORY],
-            useFactory: (repository: ProjectRepository) =>
-                new GetProjectByIdUseCase(repository),
+            inject: [PROJECT_REPOSITORY, WorkspaceAccessChecker],
+            useFactory: (repository: ProjectRepository, checker: WorkspaceAccessChecker) => new GetProjectByIdUseCase(repository, checker),
         },
         {
             provide: GetProjectsByWorkspaceUseCase,
             inject: [
                 PROJECT_REPOSITORY,
                 WORKSPACE_EXISTENCE_CHECKER,
+                WorkspaceAccessChecker,
             ],
             useFactory: (
                 repository: ProjectRepository,
                 workspaceChecker: WorkspaceExistenceChecker,
+                checker: WorkspaceAccessChecker,
             ) =>
                 new GetProjectsByWorkspaceUseCase(
                     repository,
                     workspaceChecker,
+                    checker,
                 ),
         },
         {
@@ -106,14 +108,17 @@ import { ProjectResolver } from './presentation/graphql/project.resolver.js';
             inject: [
                 PROJECT_REPOSITORY,
                 WORKSPACE_EXISTENCE_CHECKER,
+                WorkspaceAccessChecker,
             ],
             useFactory: (
                 repository: ProjectRepository,
                 workspaceChecker: WorkspaceExistenceChecker,
+                checker: WorkspaceAccessChecker,
             ) =>
                 new GetDeletedProjectsByWorkspaceUseCase(
                     repository,
                     workspaceChecker,
+                    checker,
                 ),
         },
     ],

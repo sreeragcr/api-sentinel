@@ -7,6 +7,7 @@ import { USER_REPOSITORY } from './application/ports/user.repository.js';
 import { JoseTokenProviderService } from './infrastructure/jwt/jose-token-provider.service.js';
 import { IdentityModule } from './identity.module.js';
 import { AuthenticateUserUseCase } from './application/use-cases/authenticate-user.use-case.js';
+import { GqlJwtAuthGuard } from './presentation/graphql/guards/gql-jwt-auth.guard.js';
 
 describe('IdentityModule', () => {
   const original = { ...process.env };
@@ -26,6 +27,7 @@ describe('IdentityModule', () => {
     expect(module.get(USER_REPOSITORY)).toBeDefined();
     expect(module.get(PASSWORD_HASHER)).toBeDefined();
     expect(module.get(AuthenticateUserUseCase)).toBeInstanceOf(AuthenticateUserUseCase);
+    expect(module.get(GqlJwtAuthGuard)).toBeInstanceOf(GqlJwtAuthGuard);
     const token = await tokenProvider.signAccessToken('123e4567-e89b-12d3-a456-426614174000');
     expect((await tokenProvider.verifyAccessToken(token)).sub).toBe('123e4567-e89b-12d3-a456-426614174000');
     await module.close();

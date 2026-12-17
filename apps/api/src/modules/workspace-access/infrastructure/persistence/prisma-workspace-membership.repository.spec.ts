@@ -26,6 +26,13 @@ describe('PrismaWorkspaceMembershipRepository', () => {
     expect(await repository.findByWorkspaceAndUser('w-1', 'u-1')).toBeInstanceOf(WorkspaceMembership);
     await expect(repository.findByWorkspaceAndUser('w-1', 'missing')).resolves.toBeNull();
   });
+  it('filters authorization lookup by active user status', async () => {
+    findUnique.mockResolvedValue({ ...record(), user: { isActive: true } });
+    await expect(repository.findActiveByWorkspaceAndUser('w-1', 'u-1')).resolves.toBeInstanceOf(WorkspaceMembership);
+    expect(findUnique).toHaveBeenCalledWith({ where: { workspaceId_userId: { workspaceId: 'w-1', userId: 'u-1' } }, include: { user: { select: { isActive: true } } } });
+    findUnique.mockResolvedValue({ ...record(), user: { isActive: false } });
+    await expect(repository.findActiveByWorkspaceAndUser('w-1', 'u-1')).resolves.toBeNull();
+  });
   it('lists by workspace and user', async () => {
     findMany.mockResolvedValue([record()]);
     await expect(repository.findByWorkspaceId('w-1')).resolves.toHaveLength(1);

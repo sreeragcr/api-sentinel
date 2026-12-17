@@ -8,6 +8,10 @@ import { ProjectRepository } from '../ports/project.repository.js';
 import { ProjectNotFoundError } from '../errors/project-not-found.error.js';
 
 import { generateSlug } from '../../../../shared/domain/utils/slug.util.js';
+import { WorkspaceAccessChecker } from '../../../workspace-access/application/services/workspace-access-checker.service.js';
+import { WorkspacePermission } from '../../../workspace-access/domain/permissions/workspace-permission.js';
+import { isValidUuid } from '../../../../shared/domain/utils/uuid.util.js';
+import { InvalidActorIdentityError } from '../errors/invalid-actor-identity.error.js';
 
 interface UpdateProjectInput {
   projectId: string;
@@ -17,10 +21,11 @@ interface UpdateProjectInput {
 
 export class UpdateProjectUseCase {
   constructor(
-    private readonly projectRepository: ProjectRepository,
+    private readonly projectRepository: ProjectRepository, private readonly accessChecker: WorkspaceAccessChecker,
   ) {}
 
-  async execute(input: UpdateProjectInput): Promise<Project> {
+  async execute(input: UpdateProjectInput & { userId: string }): Promise<Project> {
+    if (!isValidUuid(input.userId)) throw new InvalidActorIdentityError();
     // Ensure at least one field is provided.
     if (
       input.name === undefined &&
@@ -38,6 +43,7 @@ export class UpdateProjectUseCase {
     if (!existingProject) {
       throw new ProjectNotFoundError(input.projectId);
     }
+    await this.accessChecker.assertCan(input.userId, existingProject.workspaceId, WorkspacePermission.MANAGE_PROJECTS);
 
     // Prepare the domain update properties.
     const updateProps: {

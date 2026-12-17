@@ -17,6 +17,11 @@ import type {
 import {
   WorkspaceNotFoundError,
 } from '../errors/workspace-not-found.error.js';
+import { WorkspaceAccessChecker } from '../../../workspace-access/application/services/workspace-access-checker.service.js';
+import type { WorkspaceMembershipRepository } from '../../../workspace-access/application/ports/workspace-membership.repository.js';
+import { WorkspacePermission } from '../../../workspace-access/domain/permissions/workspace-permission.js';
+import { WorkspaceAccessDeniedError } from '../../../workspace-access/application/errors/workspace-access-denied.error.js';
+import { WorkspaceMembership, WorkspaceRole } from '../../../workspace-access/domain/entities/workspace-membership.entity.js';
 
 describe('CreateProjectUseCase', () => {
   const save = vi.fn<ProjectRepository['save']>();
@@ -49,6 +54,11 @@ describe('CreateProjectUseCase', () => {
     existsById,
   };
 
+  const membershipRepository: WorkspaceMembershipRepository = { save: vi.fn(), update: vi.fn(), findByWorkspaceAndUser: vi.fn(), findActiveByWorkspaceAndUser: vi.fn(), findByWorkspaceId: vi.fn(), findByUserId: vi.fn() };
+  let accessChecker: WorkspaceAccessChecker;
+  let assertCan: ReturnType<typeof vi.spyOn>;
+  const actorId = '11111111-1111-4111-8111-111111111111';
+
   let useCase: CreateProjectUseCase;
 
   beforeEach(() => {
@@ -57,9 +67,13 @@ describe('CreateProjectUseCase', () => {
     findById.mockReset();
     findByWorkspaceId.mockReset();
     existsById.mockReset();
+    accessChecker = new WorkspaceAccessChecker(membershipRepository);
+    assertCan = vi.spyOn(accessChecker, 'assertCan');
+    assertCan.mockReset();
 
     // Default mock behavior
     existsById.mockResolvedValue(true);
+    assertCan.mockResolvedValue(undefined);
 
     save.mockImplementation(async (project) => project);
 
@@ -75,12 +89,14 @@ describe('CreateProjectUseCase', () => {
     useCase = new CreateProjectUseCase(
       projectRepository,
       workspaceExistenceChecker,
+      accessChecker,
     );
   });
 
   describe('execute()', () => {
     it('should create and save a project successfully', async () => {
       const result = await useCase.execute({
+        userId: actorId,
         workspaceId: 'workspace-123',
         name: 'Backend API',
         description: 'Backend API testing project',
@@ -93,12 +109,14 @@ describe('CreateProjectUseCase', () => {
       expect(result.description).toBe('Backend API testing project');
 
       expect(existsById).toHaveBeenCalledWith('workspace-123');
+      expect(assertCan).toHaveBeenCalledWith(actorId, 'workspace-123', WorkspacePermission.MANAGE_PROJECTS);
       expect(save).toHaveBeenCalledOnce();
       expect(save).toHaveBeenCalledWith(result);
     });
 
     it('should generate a normalized slug', async () => {
       const result = await useCase.execute({
+        userId: actorId,
         workspaceId: 'workspace-123',
         name: 'Café & QA Team',
       });
@@ -109,6 +127,7 @@ describe('CreateProjectUseCase', () => {
 
     it('should set description to null when not provided', async () => {
       const result = await useCase.execute({
+        userId: actorId,
         workspaceId: 'workspace-123',
         name: 'Backend API',
       });
@@ -121,6 +140,7 @@ describe('CreateProjectUseCase', () => {
 
       await expect(
         useCase.execute({
+          userId: actorId,
           workspaceId: 'missing-workspace',
           name: 'Backend API',
         }),
@@ -136,6 +156,7 @@ describe('CreateProjectUseCase', () => {
     it('should reject project names without valid slug characters', async () => {
       await expect(
         useCase.execute({
+          userId: actorId,
           workspaceId: 'workspace-123',
           name: '🔥',
         }),
@@ -152,6 +173,7 @@ describe('CreateProjectUseCase', () => {
 
       await expect(
         useCase.execute({
+          userId: actorId,
           workspaceId: 'workspace-123',
           name: 'Backend API',
         }),
@@ -165,12 +187,41 @@ describe('CreateProjectUseCase', () => {
 
       await expect(
         useCase.execute({
+          userId: actorId,
           workspaceId: 'workspace-123',
           name: 'Backend API',
         }),
       ).rejects.toBe(databaseError);
 
       expect(save).not.toHaveBeenCalled();
+    });
+
+    it('denies creation before persistence', async () => {
+      assertCan.mockRejectedValue(new WorkspaceAccessDeniedError());
+      await expect(useCase.execute({ userId: actorId, workspaceId: 'workspace-123', name: 'Backend API' })).rejects.toBeInstanceOf(WorkspaceAccessDeniedError);
+      expect(save).not.toHaveBeenCalled();
+    });
+
+    it('rejects a missing actor before authorization and persistence', async () => {
+      await expect(useCase.execute({ userId: '', workspaceId: 'workspace-123', name: 'Backend API' })).rejects.toThrow('Authenticated actor is required');
+      expect(assertCan).not.toHaveBeenCalled();
+      expect(save).not.toHaveBeenCalled();
+    });
+
+    it('uses the target workspace and permission before persistence', async () => {
+      await useCase.execute({ userId: actorId, workspaceId: 'target-workspace', name: 'Backend API' });
+      expect(assertCan).toHaveBeenCalledWith(actorId, 'target-workspace', WorkspacePermission.MANAGE_PROJECTS);
+      expect(assertCan.mock.invocationCallOrder[0]).toBeLessThan(save.mock.invocationCallOrder[0]);
+    });
+
+    it('denies a deactivated user through the real access checker', async () => {
+      const membership = WorkspaceMembership.create({ workspaceId: 'workspace-123', userId: actorId, role: WorkspaceRole.ADMIN });
+      vi.mocked(membershipRepository.findActiveByWorkspaceAndUser).mockResolvedValueOnce(membership).mockResolvedValueOnce(null);
+      const realChecker = new WorkspaceAccessChecker(membershipRepository);
+      const realUseCase = new CreateProjectUseCase(projectRepository, workspaceExistenceChecker, realChecker);
+      await expect(realUseCase.execute({ userId: actorId, workspaceId: 'workspace-123', name: 'Allowed' })).resolves.toBeInstanceOf(Project);
+      await expect(realUseCase.execute({ userId: actorId, workspaceId: 'workspace-123', name: 'Denied' })).rejects.toBeInstanceOf(WorkspaceAccessDeniedError);
+      expect(save).toHaveBeenCalledOnce();
     });
   });
 });

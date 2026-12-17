@@ -17,6 +17,7 @@ import { CredentialModule } from './modules/credential/credential.module.js';
 import { ApiExecutionModule } from './modules/api-execution/api-execution.module.js';
 import { IdentityModule } from './modules/identity/identity.module.js';
 import { PrismaModule } from './shared/infrastructure/database/prisma.module.js';
+import { WorkspaceAccessModule } from './modules/workspace-access/workspace-access.module.js';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { PrismaModule } from './shared/infrastructure/database/prisma.module.js'
     ApiRegistryModule,
     ApiExecutionModule,
     IdentityModule,
+    WorkspaceAccessModule,
 
     
     GraphQLModule.forRoot<ApolloDriverConfig>({

@@ -17,20 +17,28 @@ import {
 } from '../errors/workspace-not-found.error.js';
 
 import { generateSlug } from '../../../../shared/domain/utils/slug.util.js';
+import { WorkspaceAccessChecker } from '../../../workspace-access/application/services/workspace-access-checker.service.js';
+import { WorkspacePermission } from '../../../workspace-access/domain/permissions/workspace-permission.js';
+import { isValidUuid } from '../../../../shared/domain/utils/uuid.util.js';
+import { InvalidActorIdentityError } from '../errors/invalid-actor-identity.error.js';
 
-interface CreateProjectInput {
+export interface CreateProjectInput {
   workspaceId: string;
   name: string;
   description?: string;
+  userId: string;
 }
 
 export class CreateProjectUseCase {
   constructor(
     private readonly projectRepository: ProjectRepository,
     private readonly workspaceExistenceChecker: WorkspaceExistenceChecker,
+    private readonly accessChecker: WorkspaceAccessChecker,
   ) {}
 
   async execute(input: CreateProjectInput): Promise<Project> {
+    if (!isValidUuid(input.userId)) throw new InvalidActorIdentityError();
+    await this.accessChecker.assertCan(input.userId, input.workspaceId, WorkspacePermission.MANAGE_PROJECTS);
     const slug = generateSlug(input.name);
 
     if (!slug) {

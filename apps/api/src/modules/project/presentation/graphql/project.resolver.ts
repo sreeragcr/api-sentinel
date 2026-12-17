@@ -1,5 +1,5 @@
 
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, UseGuards } from '@nestjs/common';
 
 import {
   Args,
@@ -25,6 +25,7 @@ import { ProjectSlugAlreadyExistsError } from '../../application/errors/project-
 import { ProjectNotFoundError } from '../../application/errors/project-not-found.error.js';
 import { WorkspaceNotFoundError } from '../../application/errors/workspace-not-found.error.js';
 import { ProjectNotInTrashError } from '../../application/errors/project-not-in-trash.error.js';
+import { WorkspaceAccessDeniedError } from '../../../workspace-access/application/errors/workspace-access-denied.error.js';
 
 import { InvalidProjectError } from '../../domain/entities/project.entity.js';
 
@@ -34,6 +35,9 @@ import { UpdateProjectInput } from './inputs/update-project.input.js';
 
 import { ProjectModel } from './models/project.model.js';
 import { ProjectListModel } from './models/project-list.model.js';
+import { CurrentUser } from '../../../identity/presentation/graphql/decorators/current-user.decorator.js';
+import type { AuthenticatedPrincipal } from '../../../identity/presentation/graphql/types/authenticated-principal.js';
+import { GqlJwtAuthGuard } from '../../../identity/presentation/graphql/guards/gql-jwt-auth.guard.js';
 
 @Resolver(() => ProjectModel)
 export class ProjectResolver {
@@ -49,11 +53,13 @@ export class ProjectResolver {
   ) { }
 
   @Mutation(() => ProjectModel)
+  @UseGuards(GqlJwtAuthGuard)
   async createProject(
     @Args('input') input: CreateProjectInput,
+    @CurrentUser() principal: AuthenticatedPrincipal,
   ): Promise<ProjectModel> {
     try {
-      return await this.createProjectUseCase.execute(input);
+      return await this.createProjectUseCase.execute({ ...input, userId: principal.userId });
     } catch (error: unknown) {
       if (error instanceof ProjectSlugAlreadyExistsError) {
         throw new GraphQLError(error.message, {
@@ -76,11 +82,13 @@ export class ProjectResolver {
   }
 
   @Mutation(() => ProjectModel)
+  @UseGuards(GqlJwtAuthGuard)
   async updateProject(
     @Args('input') input: UpdateProjectInput,
+    @CurrentUser() principal: AuthenticatedPrincipal,
   ): Promise<ProjectModel> {
     try {
-      return await this.updateProjectUseCase.execute(input);
+      return await this.updateProjectUseCase.execute({ ...input, userId: principal.userId });
     } catch (error: unknown) {
       if (error instanceof ProjectSlugAlreadyExistsError) {
         throw new GraphQLError(error.message, {
@@ -88,7 +96,7 @@ export class ProjectResolver {
         });
       }
 
-      if (error instanceof ProjectNotFoundError) {
+      if (error instanceof ProjectNotFoundError || error instanceof WorkspaceAccessDeniedError) {
         throw new GraphQLError(error.message, {
           extensions: { code: 'NOT_FOUND' },
         });
@@ -103,13 +111,15 @@ export class ProjectResolver {
   }
 
   @Mutation(() => ProjectModel)
+  @UseGuards(GqlJwtAuthGuard)
   async deleteProject(
     @Args('projectId', { type: () => ID }) projectId: string,
+    @CurrentUser() principal: AuthenticatedPrincipal,
   ): Promise<ProjectModel> {
     try {
-      return await this.deleteProjectUseCase.execute({ projectId });
+      return await this.deleteProjectUseCase.execute({ projectId, userId: principal.userId });
     } catch (error: unknown) {
-      if (error instanceof ProjectNotFoundError) {
+      if (error instanceof ProjectNotFoundError || error instanceof WorkspaceAccessDeniedError) {
         throw new GraphQLError(error.message, {
           extensions: { code: 'NOT_FOUND' },
         });
@@ -120,15 +130,17 @@ export class ProjectResolver {
   }
 
   @Mutation(() => Boolean)
+  @UseGuards(GqlJwtAuthGuard)
   async permanentlyDeleteProject(
     @Args('projectId', { type: () => ID }) projectId: string,
+    @CurrentUser() principal: AuthenticatedPrincipal,
   ): Promise<boolean> {
     try {
-      await this.permanentlyDeleteProjectUseCase.execute({ projectId });
+      await this.permanentlyDeleteProjectUseCase.execute({ projectId, userId: principal.userId });
 
       return true;
     } catch (error: unknown) {
-      if (error instanceof ProjectNotFoundError) {
+      if (error instanceof ProjectNotFoundError || error instanceof WorkspaceAccessDeniedError) {
         throw new GraphQLError(error.message, {
           extensions: { code: 'NOT_FOUND' },
         });
@@ -145,13 +157,15 @@ export class ProjectResolver {
   }
 
   @Mutation(() => ProjectModel)
+  @UseGuards(GqlJwtAuthGuard)
   async restoreProject(
     @Args('projectId', { type: () => ID }) projectId: string,
+    @CurrentUser() principal: AuthenticatedPrincipal,
   ): Promise<ProjectModel> {
     try {
-      return await this.restoreProjectUseCase.execute({ projectId });
+      return await this.restoreProjectUseCase.execute({ projectId, userId: principal.userId });
     } catch (error: unknown) {
-      if (error instanceof ProjectNotFoundError) {
+      if (error instanceof ProjectNotFoundError || error instanceof WorkspaceAccessDeniedError) {
         throw new GraphQLError(error.message, {
           extensions: { code: 'NOT_FOUND' },
         });
@@ -162,13 +176,15 @@ export class ProjectResolver {
   }
 
   @Query(() => ProjectModel, { name: 'project' })
+  @UseGuards(GqlJwtAuthGuard)
   async getProject(
     @Args('id', { type: () => ID }) id: string,
+    @CurrentUser() principal: AuthenticatedPrincipal,
   ): Promise<ProjectModel> {
     try {
-      return await this.getProjectByIdUseCase.execute(id);
+      return await this.getProjectByIdUseCase.execute(id, principal.userId);
     } catch (error: unknown) {
-      if (error instanceof ProjectNotFoundError) {
+      if (error instanceof ProjectNotFoundError || error instanceof WorkspaceAccessDeniedError) {
         throw new GraphQLError(error.message, {
           extensions: { code: 'NOT_FOUND' },
         });
@@ -179,11 +195,13 @@ export class ProjectResolver {
   }
 
   @Query(() => ProjectListModel, { name: 'projectsByWorkspace' })
+  @UseGuards(GqlJwtAuthGuard)
   async getProjectsByWorkspace(
     @Args('input') input: GetProjectsByWorkspaceInput,
+    @CurrentUser() principal: AuthenticatedPrincipal,
   ): Promise<ProjectListModel> {
     try {
-      return await this.getProjectsByWorkspaceUseCase.execute(input);
+      return await this.getProjectsByWorkspaceUseCase.execute({ ...input, userId: principal.userId });
     } catch (error: unknown) {
       if (error instanceof WorkspaceNotFoundError) {
         throw new GraphQLError(error.message, {
@@ -198,11 +216,13 @@ export class ProjectResolver {
   @Query(() => ProjectListModel, {
     name: 'deletedProjectsByWorkspace',
   })
+  @UseGuards(GqlJwtAuthGuard)
   async getDeletedProjectsByWorkspace(
     @Args('input') input: GetProjectsByWorkspaceInput,
+    @CurrentUser() principal: AuthenticatedPrincipal,
   ): Promise<ProjectListModel> {
     try {
-      return await this.getDeletedProjectsByWorkspaceUseCase.execute(input);
+      return await this.getDeletedProjectsByWorkspaceUseCase.execute({ ...input, userId: principal.userId });
     } catch (error: unknown) {
       if (error instanceof WorkspaceNotFoundError) {
         throw new GraphQLError(error.message, {

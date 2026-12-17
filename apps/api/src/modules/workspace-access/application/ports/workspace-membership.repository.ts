@@ -6,6 +6,7 @@ export interface WorkspaceMembershipRepository {
   save(membership: WorkspaceMembership): Promise<WorkspaceMembership>;
   update(membership: WorkspaceMembership): Promise<WorkspaceMembership>;
   findByWorkspaceAndUser(workspaceId: string, userId: string): Promise<WorkspaceMembership | null>;
+  findActiveByWorkspaceAndUser(workspaceId: string, userId: string): Promise<WorkspaceMembership | null>;
   findByWorkspaceId(workspaceId: string): Promise<WorkspaceMembership[]>;
   findByUserId(userId: string): Promise<WorkspaceMembership[]>;
 }

@@ -57,6 +57,8 @@ import {
 import {
   WorkspaceNotFoundError,
 } from '../../application/errors/workspace-not-found.error.js';
+import { WorkspaceAccessDeniedError } from '../../../workspace-access/application/errors/workspace-access-denied.error.js';
+import type { AuthenticatedPrincipal } from '../../../identity/presentation/graphql/types/authenticated-principal.js';
 
 describe('ProjectResolver', () => {
   // Create Project use case mock
@@ -123,6 +125,7 @@ describe('ProjectResolver', () => {
     projectId: 'project-123',
     name: 'Updated Backend API',
   };
+  const principal: AuthenticatedPrincipal = { userId: '11111111-1111-4111-8111-111111111111' };
 
   const createProject = (
     id = 'project-123',
@@ -166,9 +169,9 @@ describe('ProjectResolver', () => {
 
       execute.mockResolvedValue(project);
 
-      const result = await resolver.createProject(input);
+      const result = await resolver.createProject(input, principal);
 
-      expect(execute).toHaveBeenCalledWith(input);
+      expect(execute).toHaveBeenCalledWith({ ...input, userId: principal.userId });
       expect(result).toBe(project);
     });
 
@@ -181,7 +184,7 @@ describe('ProjectResolver', () => {
       );
 
       await expect(
-        resolver.createProject(input),
+        resolver.createProject(input, principal),
       ).rejects.toMatchObject({
         message:
           'A project with slug "backend-api" already exists in workspace "workspace-123"',
@@ -197,7 +200,7 @@ describe('ProjectResolver', () => {
       );
 
       await expect(
-        resolver.createProject(input),
+        resolver.createProject(input, principal),
       ).rejects.toMatchObject({
         message: 'Workspace "workspace-123" does not exist',
         extensions: {
@@ -212,7 +215,7 @@ describe('ProjectResolver', () => {
       );
 
       await expect(
-        resolver.createProject(input),
+        resolver.createProject(input, principal),
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 
@@ -222,7 +225,7 @@ describe('ProjectResolver', () => {
       execute.mockRejectedValue(unexpectedError);
 
       await expect(
-        resolver.createProject(input),
+        resolver.createProject(input, principal),
       ).rejects.toBe(unexpectedError);
     });
   });
@@ -237,9 +240,9 @@ describe('ProjectResolver', () => {
 
       getProjectById.mockResolvedValue(project);
 
-      const result = await resolver.getProject('project-123');
+      const result = await resolver.getProject('project-123', principal);
 
-      expect(getProjectById).toHaveBeenCalledWith('project-123');
+      expect(getProjectById).toHaveBeenCalledWith('project-123', principal.userId);
       expect(result).toBe(project);
     });
 
@@ -249,7 +252,7 @@ describe('ProjectResolver', () => {
       );
 
       await expect(
-        resolver.getProject('missing-project'),
+        resolver.getProject('missing-project', principal),
       ).rejects.toMatchObject({
         message: 'Project "missing-project" does not exist',
         extensions: {
@@ -264,7 +267,7 @@ describe('ProjectResolver', () => {
       getProjectById.mockRejectedValue(unexpectedError);
 
       await expect(
-        resolver.getProject('project-123'),
+        resolver.getProject('project-123', principal),
       ).rejects.toBe(unexpectedError);
     });
   });
@@ -302,11 +305,11 @@ describe('ProjectResolver', () => {
       getProjectsByWorkspace.mockResolvedValue(resultData);
 
       const result = await resolver.getProjectsByWorkspace(
-        workspaceInput,
+        workspaceInput, principal,
       );
 
       expect(getProjectsByWorkspace).toHaveBeenCalledWith(
-        workspaceInput,
+        { ...workspaceInput, userId: principal.userId },
       );
 
       expect(result.items).toHaveLength(2);
@@ -322,7 +325,7 @@ describe('ProjectResolver', () => {
       });
 
       const result = await resolver.getProjectsByWorkspace(
-        workspaceInput,
+        workspaceInput, principal,
       );
 
       expect(result.items).toEqual([]);
@@ -338,7 +341,7 @@ describe('ProjectResolver', () => {
         resolver.getProjectsByWorkspace({
           ...workspaceInput,
           workspaceId: 'missing-workspace',
-        }),
+        }, principal),
       ).rejects.toMatchObject({
         message: 'Workspace "missing-workspace" does not exist',
         extensions: {
@@ -353,7 +356,7 @@ describe('ProjectResolver', () => {
       getProjectsByWorkspace.mockRejectedValue(unexpectedError);
 
       await expect(
-        resolver.getProjectsByWorkspace(workspaceInput),
+        resolver.getProjectsByWorkspace(workspaceInput, principal),
       ).rejects.toBe(unexpectedError);
     });
   });
@@ -372,9 +375,9 @@ describe('ProjectResolver', () => {
 
       updateProject.mockResolvedValue(project);
 
-      const result = await resolver.updateProject(updateInput);
+      const result = await resolver.updateProject(updateInput, principal);
 
-      expect(updateProject).toHaveBeenCalledWith(updateInput);
+      expect(updateProject).toHaveBeenCalledWith({ ...updateInput, userId: principal.userId });
       expect(result).toBe(project);
     });
 
@@ -387,7 +390,7 @@ describe('ProjectResolver', () => {
       );
 
       await expect(
-        resolver.updateProject(updateInput),
+        resolver.updateProject(updateInput, principal),
       ).rejects.toMatchObject({
         message:
           'A project with slug "updated-backend-api" already exists in workspace "workspace-123"',
@@ -406,7 +409,7 @@ describe('ProjectResolver', () => {
         resolver.updateProject({
           ...updateInput,
           projectId: 'missing-project',
-        }),
+        }, principal),
       ).rejects.toMatchObject({
         message: 'Project "missing-project" does not exist',
         extensions: {
@@ -421,7 +424,7 @@ describe('ProjectResolver', () => {
       );
 
       await expect(
-        resolver.updateProject(updateInput),
+        resolver.updateProject(updateInput, principal),
       ).rejects.toBeInstanceOf(BadRequestException);
     });
 
@@ -431,7 +434,7 @@ describe('ProjectResolver', () => {
       updateProject.mockRejectedValue(unexpectedError);
 
       await expect(
-        resolver.updateProject(updateInput),
+        resolver.updateProject(updateInput, principal),
       ).rejects.toBe(unexpectedError);
     });
   });
@@ -445,12 +448,12 @@ describe('ProjectResolver', () => {
       permanentlyDeleteProject.mockResolvedValue(undefined);
 
       const result = await resolver.permanentlyDeleteProject(
-        'project-123',
+        'project-123', principal,
       );
 
       expect(permanentlyDeleteProject).toHaveBeenCalledOnce();
       expect(permanentlyDeleteProject).toHaveBeenCalledWith({
-        projectId: 'project-123',
+        projectId: 'project-123', userId: principal.userId,
       });
       expect(result).toBe(true);
     });
@@ -461,7 +464,7 @@ describe('ProjectResolver', () => {
       );
 
       await expect(
-        resolver.permanentlyDeleteProject('missing-project'),
+        resolver.permanentlyDeleteProject('missing-project', principal),
       ).rejects.toMatchObject({
         message: 'Project "missing-project" does not exist',
         extensions: {
@@ -476,7 +479,7 @@ describe('ProjectResolver', () => {
       );
 
       await expect(
-        resolver.permanentlyDeleteProject('project-123'),
+        resolver.permanentlyDeleteProject('project-123', principal),
       ).rejects.toMatchObject({
         message: 'Project with ID project-123 is not in trash',
         extensions: {
@@ -491,8 +494,35 @@ describe('ProjectResolver', () => {
       permanentlyDeleteProject.mockRejectedValue(unexpectedError);
 
       await expect(
-        resolver.permanentlyDeleteProject('project-123'),
+        resolver.permanentlyDeleteProject('project-123', principal),
       ).rejects.toBe(unexpectedError);
+    });
+  });
+
+  describe('resource-existence protection', () => {
+    it('maps inaccessible project reads to the same NOT_FOUND response', async () => {
+      getProjectById.mockRejectedValue(new WorkspaceAccessDeniedError());
+      await expect(resolver.getProject('project-123', principal)).rejects.toMatchObject({ extensions: { code: 'NOT_FOUND' } });
+    });
+
+    it('maps inaccessible updates to NOT_FOUND', async () => {
+      updateProject.mockRejectedValue(new WorkspaceAccessDeniedError());
+      await expect(resolver.updateProject(updateInput, principal)).rejects.toMatchObject({ extensions: { code: 'NOT_FOUND' } });
+    });
+
+    it('maps inaccessible soft deletes to NOT_FOUND', async () => {
+      vi.mocked(deleteProjectUseCase.execute).mockRejectedValue(new WorkspaceAccessDeniedError());
+      await expect(resolver.deleteProject('project-123', principal)).rejects.toMatchObject({ extensions: { code: 'NOT_FOUND' } });
+    });
+
+    it('maps inaccessible restores to NOT_FOUND', async () => {
+      vi.mocked(restoreProjectUseCase.execute).mockRejectedValue(new WorkspaceAccessDeniedError());
+      await expect(resolver.restoreProject('project-123', principal)).rejects.toMatchObject({ extensions: { code: 'NOT_FOUND' } });
+    });
+
+    it('maps inaccessible permanent deletes to NOT_FOUND', async () => {
+      permanentlyDeleteProject.mockRejectedValue(new WorkspaceAccessDeniedError());
+      await expect(resolver.permanentlyDeleteProject('project-123', principal)).rejects.toMatchObject({ extensions: { code: 'NOT_FOUND' } });
     });
   });
 });

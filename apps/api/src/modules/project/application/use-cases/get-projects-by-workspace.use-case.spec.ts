@@ -12,6 +12,10 @@ import type {
 } from '../ports/workspace-existence-checker.js';
 
 import { WorkspaceNotFoundError } from '../errors/workspace-not-found.error.js';
+import { WorkspaceAccessChecker } from '../../../workspace-access/application/services/workspace-access-checker.service.js';
+import type { WorkspaceMembershipRepository } from '../../../workspace-access/application/ports/workspace-membership.repository.js';
+import { WorkspacePermission } from '../../../workspace-access/domain/permissions/workspace-permission.js';
+import { WorkspaceAccessDeniedError } from '../../../workspace-access/application/errors/workspace-access-denied.error.js';
 
 describe('GetProjectsByWorkspaceUseCase', () => {
   const save = vi.fn<ProjectRepository['save']>();
@@ -42,6 +46,10 @@ describe('GetProjectsByWorkspaceUseCase', () => {
   const workspaceExistenceChecker: WorkspaceExistenceChecker = {
     existsById,
   };
+  const membershipRepository: WorkspaceMembershipRepository = { save: vi.fn(), update: vi.fn(), findByWorkspaceAndUser: vi.fn(), findActiveByWorkspaceAndUser: vi.fn(), findByWorkspaceId: vi.fn(), findByUserId: vi.fn() };
+  let accessChecker: WorkspaceAccessChecker;
+  let assertCan: ReturnType<typeof vi.spyOn>;
+  const actorId = '11111111-1111-4111-8111-111111111111';
 
   let useCase: GetProjectsByWorkspaceUseCase;
 
@@ -63,6 +71,10 @@ describe('GetProjectsByWorkspaceUseCase', () => {
     findById.mockReset();
     findByWorkspaceId.mockReset();
     existsById.mockReset();
+    accessChecker = new WorkspaceAccessChecker(membershipRepository);
+    assertCan = vi.spyOn(accessChecker, 'assertCan');
+    assertCan.mockReset();
+    assertCan.mockResolvedValue(undefined);
 
     existsById.mockResolvedValue(true);
 
@@ -74,6 +86,7 @@ describe('GetProjectsByWorkspaceUseCase', () => {
     useCase = new GetProjectsByWorkspaceUseCase(
       projectRepository,
       workspaceExistenceChecker,
+      accessChecker,
     );
   });
 
@@ -98,12 +111,14 @@ describe('GetProjectsByWorkspaceUseCase', () => {
       });
 
       const result = await useCase.execute({
+        userId: actorId,
         workspaceId: 'workspace-123',
         offset: 0,
         limit: 20,
       });
 
       expect(existsById).toHaveBeenCalledWith('workspace-123');
+      expect(assertCan).toHaveBeenCalledWith(actorId, 'workspace-123', WorkspacePermission.VIEW_WORKSPACE);
 
       expect(findByWorkspaceId).toHaveBeenCalledWith(
         'workspace-123',
@@ -126,6 +141,7 @@ describe('GetProjectsByWorkspaceUseCase', () => {
       });
 
       const result = await useCase.execute({
+        userId: actorId,
         workspaceId: 'workspace-123',
         offset: 0,
         limit: 20,
@@ -140,6 +156,7 @@ describe('GetProjectsByWorkspaceUseCase', () => {
 
       await expect(
         useCase.execute({
+          userId: actorId,
           workspaceId: 'missing-workspace',
           offset: 0,
           limit: 20,
@@ -156,6 +173,7 @@ describe('GetProjectsByWorkspaceUseCase', () => {
 
       await expect(
         useCase.execute({
+          userId: actorId,
           workspaceId: 'workspace-123',
           offset: 0,
           limit: 20,
@@ -170,6 +188,7 @@ describe('GetProjectsByWorkspaceUseCase', () => {
 
       await expect(
         useCase.execute({
+          userId: actorId,
           workspaceId: 'workspace-123',
           offset: 0,
           limit: 20,
@@ -177,6 +196,23 @@ describe('GetProjectsByWorkspaceUseCase', () => {
       ).rejects.toBe(databaseError);
 
       expect(findByWorkspaceId).not.toHaveBeenCalled();
+    });
+
+    it('denies listing before repository access', async () => {
+      assertCan.mockRejectedValue(new WorkspaceAccessDeniedError());
+      await expect(useCase.execute({ userId: actorId, workspaceId: 'workspace-123', offset: 0, limit: 20 })).rejects.toBeInstanceOf(WorkspaceAccessDeniedError);
+      expect(findByWorkspaceId).not.toHaveBeenCalled();
+    });
+
+    it('rejects a missing actor before authorization', async () => {
+      await expect(useCase.execute({ userId: '', workspaceId: 'workspace-123', offset: 0, limit: 20 })).rejects.toThrow('Authenticated actor is required');
+      expect(assertCan).not.toHaveBeenCalled();
+      expect(findByWorkspaceId).not.toHaveBeenCalled();
+    });
+
+    it('uses the requested workspace and VIEW_WORKSPACE permission', async () => {
+      await useCase.execute({ userId: actorId, workspaceId: 'target-workspace', offset: 0, limit: 20 });
+      expect(assertCan).toHaveBeenCalledWith(actorId, 'target-workspace', WorkspacePermission.VIEW_WORKSPACE);
     });
   });
 });

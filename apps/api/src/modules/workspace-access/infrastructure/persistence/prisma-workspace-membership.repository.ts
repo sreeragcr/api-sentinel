@@ -25,6 +25,14 @@ export class PrismaWorkspaceMembershipRepository implements WorkspaceMembershipR
     return record ? this.toDomain(record) : null;
   }
 
+  async findActiveByWorkspaceAndUser(workspaceId: string, userId: string): Promise<WorkspaceMembership | null> {
+    const record = await this.prisma.workspaceMembership.findUnique({
+      where: { workspaceId_userId: { workspaceId, userId } },
+      include: { user: { select: { isActive: true } } },
+    });
+    return record?.user.isActive ? this.toDomain(record) : null;
+  }
+
   async findByWorkspaceId(workspaceId: string): Promise<WorkspaceMembership[]> {
     const records = await this.prisma.workspaceMembership.findMany({ where: { workspaceId }, orderBy: { createdAt: 'asc' } });
     return records.map((record) => this.toDomain(record));

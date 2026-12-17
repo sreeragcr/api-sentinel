@@ -8,6 +8,10 @@ import { ProjectRepository } from '../ports/project.repository.js';
 import { WorkspaceExistenceChecker } from '../ports/workspace-existence-checker.js';
 
 import { WorkspaceNotFoundError } from '../errors/workspace-not-found.error.js';
+import { WorkspaceAccessChecker } from '../../../workspace-access/application/services/workspace-access-checker.service.js';
+import type { WorkspaceMembershipRepository } from '../../../workspace-access/application/ports/workspace-membership.repository.js';
+import { WorkspacePermission } from '../../../workspace-access/domain/permissions/workspace-permission.js';
+import { WorkspaceAccessDeniedError } from '../../../workspace-access/application/errors/workspace-access-denied.error.js';
 
 describe('GetDeletedProjectsByWorkspaceUseCase', () => {
   let useCase: GetDeletedProjectsByWorkspaceUseCase;
@@ -16,6 +20,10 @@ describe('GetDeletedProjectsByWorkspaceUseCase', () => {
   let workspaceExistenceChecker: WorkspaceExistenceChecker;
 
   const workspaceId = 'workspace-123';
+  const actorId = '11111111-1111-4111-8111-111111111111';
+  const membershipRepository: WorkspaceMembershipRepository = { save: vi.fn(), update: vi.fn(), findByWorkspaceAndUser: vi.fn(), findActiveByWorkspaceAndUser: vi.fn(), findByWorkspaceId: vi.fn(), findByUserId: vi.fn() };
+  let accessChecker: WorkspaceAccessChecker;
+  let assertCan: ReturnType<typeof vi.spyOn>;
 
   beforeEach(() => {
     projectRepository = {
@@ -31,9 +39,14 @@ describe('GetDeletedProjectsByWorkspaceUseCase', () => {
       existsById: vi.fn(),
     } as unknown as WorkspaceExistenceChecker;
 
+    accessChecker = new WorkspaceAccessChecker(membershipRepository);
+    assertCan = vi.spyOn(accessChecker, 'assertCan');
+    assertCan.mockReset();
+    assertCan.mockResolvedValue(undefined);
     useCase = new GetDeletedProjectsByWorkspaceUseCase(
       projectRepository,
       workspaceExistenceChecker,
+      accessChecker,
     );
   });
 
@@ -50,12 +63,14 @@ describe('GetDeletedProjectsByWorkspaceUseCase', () => {
       .mockResolvedValue(expectedResult);
 
     const result = await useCase.execute({
+      userId: actorId,
       workspaceId,
       offset: 0,
       limit: 20,
     });
 
     expect(result).toEqual(expectedResult);
+    expect(assertCan).toHaveBeenCalledWith(actorId, workspaceId, WorkspacePermission.VIEW_WORKSPACE);
 
     expect(projectRepository.findDeletedByWorkspaceId)
       .toHaveBeenCalledWith(workspaceId, {
@@ -75,6 +90,7 @@ describe('GetDeletedProjectsByWorkspaceUseCase', () => {
       });
 
     const result = await useCase.execute({
+      userId: actorId,
       workspaceId,
       offset: 0,
       limit: 20,
@@ -90,6 +106,7 @@ describe('GetDeletedProjectsByWorkspaceUseCase', () => {
 
     await expect(
       useCase.execute({
+        userId: actorId,
         workspaceId,
         offset: 0,
         limit: 20,
@@ -106,6 +123,7 @@ describe('GetDeletedProjectsByWorkspaceUseCase', () => {
 
     await expect(
       useCase.execute({
+        userId: actorId,
         workspaceId,
         offset: 0,
         limit: 20,
@@ -125,6 +143,7 @@ describe('GetDeletedProjectsByWorkspaceUseCase', () => {
 
     await expect(
       useCase.execute({
+        userId: actorId,
         workspaceId,
         offset: 0,
         limit: 20,
@@ -143,6 +162,7 @@ describe('GetDeletedProjectsByWorkspaceUseCase', () => {
       });
 
     await useCase.execute({
+      userId: actorId,
       workspaceId,
       offset: 10,
       limit: 5,
@@ -153,5 +173,23 @@ describe('GetDeletedProjectsByWorkspaceUseCase', () => {
         offset: 10,
         limit: 5,
       });
+  });
+
+  it('denies listing before repository access', async () => {
+    assertCan.mockRejectedValue(new WorkspaceAccessDeniedError());
+    await expect(useCase.execute({ userId: actorId, workspaceId, offset: 0, limit: 20 })).rejects.toBeInstanceOf(WorkspaceAccessDeniedError);
+    expect(projectRepository.findDeletedByWorkspaceId).not.toHaveBeenCalled();
+  });
+
+  it('rejects a missing actor before authorization', async () => {
+    await expect(useCase.execute({ userId: '', workspaceId, offset: 0, limit: 20 })).rejects.toThrow('Authenticated actor is required');
+    expect(assertCan).not.toHaveBeenCalled();
+    expect(projectRepository.findDeletedByWorkspaceId).not.toHaveBeenCalled();
+  });
+
+  it('uses the requested workspace and VIEW_WORKSPACE permission', async () => {
+    vi.mocked(workspaceExistenceChecker.existsById).mockResolvedValue(true);
+    await useCase.execute({ userId: actorId, workspaceId: 'target-workspace', offset: 0, limit: 20 });
+    expect(assertCan).toHaveBeenCalledWith(actorId, 'target-workspace', WorkspacePermission.VIEW_WORKSPACE);
   });
 });
